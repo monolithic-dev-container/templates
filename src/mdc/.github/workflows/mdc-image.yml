@@ -68,8 +68,8 @@ jobs:
       - name: Check the image
         run: |
           set -euo pipefail
-          image="${IMAGE}:${GITHUB_SHA}-${{ matrix.arch }}"
-          docker run --rm --entrypoint /bin/bash "${image}" -c '
+          ref="${IMAGE}:${GITHUB_SHA}-${{ matrix.arch }}"
+          docker run --rm --entrypoint /bin/bash "${ref}" -c '
             set -euo pipefail
             test "$(cat /etc/mdc/contract)" -ge 1
             test -f /etc/supervisor/features.d/code-server.conf
@@ -77,7 +77,7 @@ jobs:
             test -x /usr/local/share/mdc-features/code-server/start.sh
             echo "contract $(cat /etc/mdc/contract), code-server Feature present"
           '
-          test "$(docker image inspect --format '{{json .Config.Entrypoint}}' "${image}")" = '["/init"]'
+          test "$(docker image inspect --format '{{json .Config.Entrypoint}}' "${ref}")" = '["/init"]'
 
       - name: Log in to GHCR
         uses: docker/login-action@v3
