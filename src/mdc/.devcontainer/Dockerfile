@@ -12,6 +12,8 @@
 # このリポジトリだけで要るもの（追加のパッケージなど）は、付け替えの前（USER mdc の間）に足す。
 # 対応 platform: linux/amd64, linux/arm64
 ARG MDC_IMAGE=mdc-features:local
+# 完成品の名前と digest は MDC_IMAGE で渡す（タグは書かない）
+# hadolint ignore=DL3006
 FROM ${MDC_IMAGE}
 
 ARG GID
@@ -30,7 +32,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # 4. sudoers、MDC_REPO_ROOT のディレクトリ、env.sh への追記、所有権を合わせる
 # docker.sock の GID はここでは扱わない。ホストのソケットは /var/run/docker-host.sock に
 # マウントし、ベースの docker-sock-proxy が /var/run/docker.sock を root:docker で中継する。
-# hadolint ignore=DL3002
+# hadolint ignore=DL3002,DL3066
 USER root
 RUN /usr/local/bin/setup-group.sh "${GNAME}" "${GID}" && \
     if [ "${UNAME}" != "mdc" ]; then \

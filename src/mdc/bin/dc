@@ -38,11 +38,26 @@ case "${1:-}" in
     ;;
 esac
 
+# exec の -u・--user は、サービス名より前のオプションだけを見る（コマンド側の id -u などと取り違えない）
+has_user_option() {
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      -u|--user|--user=*|-u?*) return 0 ;;
+      -e|--env|-w|--workdir|--index) shift ;;
+      --) return 1 ;;
+      -*) ;;
+      *) return 1 ;;
+    esac
+    shift
+  done
+  return 1
+}
+
 if [ "${1:-}" = "exec" ]; then
   shift
-  case " $* " in
-    *" -u "*|*" --user "*|*" --user="*) exec "${compose[@]}" exec "$@" ;;
-    *) exec "${compose[@]}" exec -u "${user_name}" "$@" ;;
-  esac
+  if has_user_option "$@"; then
+    exec "${compose[@]}" exec "$@"
+  fi
+  exec "${compose[@]}" exec -u "${user_name}" "$@"
 fi
 exec "${compose[@]}" "$@"

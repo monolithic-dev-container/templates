@@ -6,7 +6,18 @@
   "documentationURL": "https://github.com/monolithic-dev-container/templates/tree/main/src/mdc",
   "licenseURL": "https://github.com/monolithic-dev-container/templates/blob/main/LICENSE",
   "publisher": "monolithic-dev-container",
-  "platforms": ["Any"],
-  "keywords": ["mdc", "docker-compose", "code-server", "supervisord", "s6-overlay"],
-  "options": {}
+  "platforms": [
+    "Any"
+  ],
+  "keywords": [
+    "mdc",
+    "docker-compose",
+    "code-server",
+    "supervisord",
+    "s6-overlay"
+  ],
+  "options": {},
+  "optionalPaths": [
+    ".github/*"
+  ]
 }
