@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Linux VM などで、VS Code を使わずにこの Dev Container を docker compose で扱うラッパー。
+# devcontainer.json と同じ2つの compose ファイル（docker-compose.yml と docker-compose.mounts.yml）を使う。
+# exec では、-u を付けないとホストと同じユーザーで入る。
+#
+# 起動の並び（リポジトリのルートで）:
+#   ./bin/dc down && ./.devcontainer/host-scripts/pre-build.sh && ./bin/dc build && ./bin/dc up -d
+#   ./bin/dc exec dev bash
+#
+# docker compose build は devcontainer.json を読まない。Feature は1層目の完成品
+# （pre-build.sh が用意する MDC_IMAGE）に入っているので、2層目のビルドには要らない。
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "${SCRIPT_DIR}/../.devcontainer"
+
+user_name="${UNAME:-$(whoami)}"
+compose=(docker compose -f docker-compose.yml -f docker-compose.mounts.yml)
+
+# VS Code が作ったコンテナに up などを流すと、コンテナが作り直されて VS Code の接続が切れる
+started_by_vscode() {
+  local project id
+  project="$(sed -n 's/^MDC_COMPOSE_PROJECT_NAME="\(.*\)"$/\1/p' .env 2>/dev/null || true)"
+  [ -n "${project}" ] || return 1
+  id="$(docker ps -q --filter "label=com.docker.compose.project=${project}" --filter label=com.docker.compose.service=dev 2>/dev/null)"
+  [ -n "${id}" ] || return 1
+  [ -n "$(docker inspect --format '{{index .Config.Labels "devcontainer.local_folder"}}' "${id}" 2>/dev/null)" ]
+}
+
+case "${1:-}" in
+  up|start|restart)
+    if started_by_vscode; then
+      echo "ERROR: VS Code が起動したコンテナが動いています。./bin/dc ${1} を流すと作り直されて VS Code の接続が切れます。" >&2
+      echo "  コンテナの中で作業する: ./bin/dc exec dev bash" >&2
+      echo "  作り直す: ./bin/dc down && ./bin/dc ${1} -d" >&2
+      exit 1
+    fi
+    ;;
+esac
+
+if [ "${1:-}" = "exec" ]; then
+  shift
+  case " $* " in
+    *" -u "*|*" --user "*|*" --user="*) exec "${compose[@]}" exec "$@" ;;
+    *) exec "${compose[@]}" exec -u "${user_name}" "$@" ;;
+  esac
+fi
+exec "${compose[@]}" "$@"

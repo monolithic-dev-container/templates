@@ -1,0 +1,85 @@
+# clone ごとに変える（host-scripts/generate-env.sh が .env に書く。既定はフォルダ名から決まる）
+name: ${MDC_COMPOSE_PROJECT_NAME:-mdc}
+
+services:
+  dev:
+    build:
+      context: ..
+      dockerfile: .devcontainer/Dockerfile
+      args:
+        # 1層目の完成品。host-scripts/prepare-mdc-image.sh が .env に書く（Dockerfile の先頭を参照）
+        MDC_IMAGE: ${MDC_IMAGE:-mdc-features:local}
+        UID: ${UID:-1000}
+        GID: ${GID:-1000}
+        UNAME: ${UNAME:-vscode}
+        GNAME: ${GNAME:-vscode}
+        MDC_REPO_ROOT: ${MDC_REPO_ROOT}
+        # 上の name: と同じ値（provision-mise-runtime.sh が読む）
+        MDC_COMPOSE_PROJECT_NAME: ${MDC_COMPOSE_PROJECT_NAME:-mdc}
+    volumes:
+      # この clone 全体。devcontainer.json の workspaceFolder と同じ場所にする
+      - type: bind
+        source: ..
+        target: /home/${UNAME:-vscode}/${MDC_REPO_ROOT}
+        consistency: cached
+      # mise のツール本体・設定・状態を named volume に置く。初回作成時に Docker がイメージの
+      # 中身を volume へ写し、/mise の持ち主はベースの docker-entrypoint.sh が初回起動時に
+      # 実ユーザーへ合わせる。ベースを差し替えても volume は古いままなので、ツールを入れ直すときは
+      # コンテナ内で provision-mise-runtime.sh を流すか、この3つの volume を消して作り直す。
+      - type: volume
+        source: mise-data
+        target: /mise
+      - type: volume
+        source: mise-config
+        target: /home/${UNAME:-vscode}/.config/mise
+      - type: volume
+        source: mise-state
+        target: /home/${UNAME:-vscode}/.local/state/mise
+      # ホストの docker.sock。ベースの docker-sock-proxy が /var/run/docker.sock として中継する
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker-host.sock
+    working_dir: /home/${UNAME:-vscode}/${MDC_REPO_ROOT}
+
+    # 公開するポート。published は "${MDC_PORT_<名前>:-<既定>}" にし、host-scripts/generate-env.sh に
+    # MDC_PORT_<名前>（既定 + MDC_PORT_OFFSET）を足す。同じマシンで clone を2つ同時に動かすとき、
+    # オフセットでホスト側のポートをずらすため。
+    ports:
+      # code-server（Feature。コンテナ内のポートは MDC_CODE_SERVER_PORT、既定 4035）
+      - target: 4035
+        published: "${MDC_PORT_CODE_SERVER:-4035}"
+        protocol: tcp
+        mode: host
+
+    # ベースの暗号化ディレクトリの道具（gocryptfs）が FUSE を使う
+    pids_limit: 4096
+    devices:
+      - /dev/fuse:/dev/fuse
+    cap_add:
+      - SYS_ADMIN
+
+    tmpfs:
+      - /run:exec
+      - /run/lock
+      - /tmp:exec
+
+    # ベースの docker-entrypoint.sh と supervisord の設定が読む
+    environment:
+      - UNAME=${UNAME:-vscode}
+      - GNAME=${GNAME:-vscode}
+      - MDC_REPO_ROOT=${MDC_REPO_ROOT}
+      - DOCKER_API_VERSION=${DOCKER_API_VERSION}
+      # Feature のポートは起動時にコンテナの環境変数で変えられる（例）
+      # - MDC_CODE_SERVER_PORT=4035
+
+    healthcheck:
+      test: ["CMD-SHELL", "supervisorctl status code-server | grep -q RUNNING"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  mise-data:
+  mise-config:
+  mise-state:

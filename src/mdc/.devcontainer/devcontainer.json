@@ -1,0 +1,18 @@
+{
+  // Monolithic Dev Container（MDC）: 公開ベース + Feature の完成品（1層目）の上に、
+  // ホストのユーザーへ付け替える薄い層（2層目、./Dockerfile）を重ねて Docker Compose で動かす。
+  // 完成品をどこで作るかは ./image/README.md。
+  "name": "MDC",
+  // マウントは docker-compose.mounts.yml だけに書く（Linux VM の ./bin/dc も同じ2つを使う）
+  "dockerComposeFile": ["docker-compose.yml", "docker-compose.mounts.yml"],
+  "service": "dev",
+  "runServices": ["dev"],
+  // docker-compose.yml がこの clone を /home/<ユーザー>/<フォルダ名> にマウントする
+  "workspaceFolder": "/home/${localEnv:USER}/${localWorkspaceFolderBasename}",
+  "remoteUser": "${localEnv:USER}",
+  // .env を作り、マウント元を用意し、完成品（MDC_IMAGE）を用意する
+  "initializeCommand": "./.devcontainer/host-scripts/pre-build.sh",
+  // コンテナの入口はベースの /init（s6-overlay）。上書きしない
+  "overrideCommand": false,
+  "shutdownAction": "none"
+}

@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Template "mdc" を新しいリポジトリへ展開したときと同じ形にして、3つの道を流す。
+#   1. 事前ビルドの代わりに、完成品を作ってこのマシンのレジストリ（localhost:5000）に置く
+#   2. 展開先の verify-mdc-image-choice.sh で、手元ビルドと事前ビルド（1 の digest）を確かめる
+#   3. Linux VM の並び（pre-build.sh → ./bin/dc build → up）で起動し、code-server が動き、
+#      コンテナのユーザーがホストのユーザーになっていることを確かめる
+# 要るもの: docker、git、curl、Dev Container CLI（devcontainer）
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+TEMPLATE="${ROOT}/src/mdc"
+work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/mdc-template.XXXXXX")"
+app="${work}/sample-app"
+registry_image="localhost:5000/sample-app/mdc-features:ci"
+
+cleanup() {
+  if [ -f "${app}/.devcontainer/.env" ]; then
+    (cd "${app}" && ./bin/dc down -v >/dev/null 2>&1) || true
+  fi
+  docker rm -f mdc-template-registry >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+echo "== 展開（devcontainer-template.json を除いた中身を、新しい git リポジトリに置く）"
+mkdir -p "${app}"
+cp -a "${TEMPLATE}/." "${app}/"
+rm -f "${app}/devcontainer-template.json"
+git -C "${app}" init --quiet --initial-branch=main
+git -C "${app}" add -A
+git -C "${app}" -c user.name=ci -c user.email=ci@example.invalid commit --quiet -m "start from the mdc template"
+cd "${app}"
+
+echo "== 1. 完成品を作って localhost:5000 に置く（CI の事前ビルドの代わり）"
+docker run -d --name mdc-template-registry -p 127.0.0.1:5000:5000 registry:2 >/dev/null
+devcontainer build --workspace-folder . --config .devcontainer/image/devcontainer.json --image-name "${registry_image}"
+docker push --quiet "${registry_image}"
+prebuilt="$(docker image inspect --format '{{index .RepoDigests 0}}' "${registry_image}")"
+echo "  事前ビルドの値: ${prebuilt}"
+# 手元に残っていると pull を確かめられないので消す
+docker rmi "${registry_image}" >/dev/null
+
+echo "== 2. 手元ビルドと事前ビルドを確かめる"
+./.devcontainer/host-scripts/verify-mdc-image-choice.sh "${prebuilt}"
+
+echo "== 3. Linux VM の並び（手元ビルド）"
+./bin/dc down
+./.devcontainer/host-scripts/pre-build.sh
+./bin/dc build
+./bin/dc up -d
+status=""
+for _ in $(seq 1 60); do
+  status="$(./bin/dc exec -T dev supervisorctl status 2>/dev/null || true)"
+  if grep -Eq '^code-server +RUNNING' <<< "${status}"; then break; fi
+  sleep 5
+done
+echo "${status}"
+grep -Eq '^code-server +RUNNING' <<< "${status}" || { echo "ERROR: code-server is not RUNNING" >&2; exit 1; }
+for _ in $(seq 1 30); do
+  curl -fsS http://127.0.0.1:4035/healthz >/dev/null 2>&1 && break
+  sleep 2
+done
+curl -fsS http://127.0.0.1:4035/healthz
+echo
+inside_user="$(./bin/dc exec -T dev id -un | tr -d '\r')"
+[ "${inside_user}" = "$(whoami)" ] || { echo "ERROR: user in the container is ${inside_user}, not $(whoami)" >&2; exit 1; }
+inside_uid="$(./bin/dc exec -T dev id -u | tr -d '\r')"
+[ "${inside_uid}" = "$(id -u)" ] || { echo "ERROR: UID in the container is ${inside_uid}, not $(id -u)" >&2; exit 1; }
+owner="$(./bin/dc exec -T dev stat -c '%u' "/home/$(whoami)/sample-app/.devcontainer/README.md" | tr -d '\r')"
+[ "${owner}" = "$(id -u)" ] || { echo "ERROR: the workspace files are owned by UID ${owner} in the container" >&2; exit 1; }
+echo "  OK code-server が RUNNING、/healthz が返り、コンテナのユーザーが $(whoami)（UID $(id -u)）"
+./bin/dc down -v
+echo "== 合格"
