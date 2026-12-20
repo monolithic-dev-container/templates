@@ -10,6 +10,10 @@
     // ~/.secrets/code-server.env があれば、起動前にその環境変数を読み込む（workloads/supervisord/README.md の 5）
     "ghcr.io/monolithic-dev-container/features/code-server:1": {
       "secretsFile": "~/.secrets/code-server.env"
-    }
+    },
+    // ホストの Docker を、コンテナの中から使う（compose が /var/run/docker.sock を bind mount する）
+    "ghcr.io/monolithic-dev-container/features/docker-socket:1": {},
+    // 暗号化ディレクトリ（*.encrypted ⇔ *.plain）の道具一式（compose が /dev/fuse を渡す）
+    "ghcr.io/monolithic-dev-container/features/encrypted-dirs:1": {}
   }
 }

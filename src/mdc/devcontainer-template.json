@@ -1,6 +1,6 @@
 {
   "id": "mdc",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "name": "Monolithic Dev Container",
   "description": "A Docker Compose Dev Container built in two layers: the public MDC base image plus Features (built on each machine, or by CI and pulled), and a thin layer that maps the container user to the host user.",
   "documentationURL": "https://github.com/monolithic-dev-container/templates/tree/main/src/mdc",
