@@ -1,0 +1,5 @@
+# host-scripts が各マシンで作る値（git 管理外）
+.env
+mdc-image
+mdc-port-offset
+mdc-compose-project-name

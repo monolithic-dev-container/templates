@@ -1,0 +1,46 @@
+name: Validate
+
+# Checks every src/<id>/devcontainer-template.json against the Templates spec
+# (https://github.com/devcontainers/spec/blob/main/docs/specs/devcontainer-templates.md):
+# id, version and name are there, id matches the directory, version is semver,
+# and the folder has .devcontainer/devcontainer.json. Publishes nothing.
+# (devcontainers/action's validate-only checks devcontainer-feature.json only.)
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate devcontainer-template.json
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate
+        run: |
+          set -euo pipefail
+          status=0
+          for meta in src/*/devcontainer-template.json; do
+            dir="$(dirname "${meta}")"
+            name="$(basename "${dir}")"
+            for key in id version name; do
+              jq -e --arg k "${key}" 'has($k) and (.[$k] | type == "string") and (.[$k] != "")' "${meta}" >/dev/null \
+                || { echo "::error file=${meta}::${key} must be a non-empty string"; status=1; }
+            done
+            [ "$(jq -r .id "${meta}")" = "${name}" ] \
+              || { echo "::error file=${meta}::id must match the directory name (${name})"; status=1; }
+            jq -e '.version | test("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")' "${meta}" >/dev/null \
+              || { echo "::error file=${meta}::version must be MAJOR.MINOR.PATCH"; status=1; }
+            [ -f "${dir}/.devcontainer/devcontainer.json" ] \
+              || { echo "::error file=${meta}::${dir}/.devcontainer/devcontainer.json is missing"; status=1; }
+            echo "${meta}: checked"
+          done
+          exit "${status}"

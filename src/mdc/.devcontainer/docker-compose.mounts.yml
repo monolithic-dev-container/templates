@@ -1,0 +1,28 @@
+# ホストのファイルとディレクトリを、コンテナの同じユーザーのホームへ bind mount する。
+# VS Code（devcontainer.json の dockerComposeFile）と Linux VM（../bin/dc）の両方がこのファイルを使う。
+# マウント元が無いと起動できないので、host-scripts/prepare-mounts.sh が先に作る。
+# 足すときは、ここと prepare-mounts.sh の両方に足す。
+services:
+  dev:
+    volumes:
+      - type: bind
+        source: ${HOME}/.gitconfig
+        target: /home/${UNAME:-vscode}/.gitconfig
+        consistency: cached
+      - type: bind
+        source: ${HOME}/.ssh
+        target: /home/${UNAME:-vscode}/.ssh
+        consistency: cached
+      # 秘密の置き場所。code-server の Feature は secretsFile（~/.secrets/code-server.env）をここから読む
+      - type: bind
+        source: ${HOME}/.secrets
+        target: /home/${UNAME:-vscode}/.secrets
+        consistency: cached
+      - type: bind
+        source: ${HOME}/.config/code-server
+        target: /home/${UNAME:-vscode}/.config/code-server
+        consistency: cached
+      - type: bind
+        source: ${HOME}/.local/share/code-server
+        target: /home/${UNAME:-vscode}/.local/share/code-server
+        consistency: cached

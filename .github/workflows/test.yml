@@ -1,0 +1,75 @@
+name: Test
+
+# Lays out each Template as a new repository would get it and runs it:
+# the local build and a prebuilt image (pushed to a registry on the runner in
+# place of GHCR) with the Template's own verify script, then the Linux VM
+# sequence (pre-build.sh, ./bin/dc build, up). Also lints the Template's files.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint mdc
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: shellcheck
+        run: |
+          set -euo pipefail
+          shellcheck src/mdc/.devcontainer/host-scripts/*.sh src/mdc/bin/dc test/mdc/test.sh
+
+      - name: The verify script parses with bash 3.2 (the bash on macOS)
+        run: docker run --rm -v "${PWD}/src/mdc/.devcontainer/host-scripts:/s:ro" bash:3.2 bash -n /s/verify-mdc-image-choice.sh
+
+      - name: hadolint
+        run: docker run --rm -i hadolint/hadolint:v2.12.0 hadolint - < src/mdc/.devcontainer/Dockerfile
+
+      - name: actionlint (the Template's workflow)
+        run: |
+          set -euo pipefail
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
+          ./actionlint -color src/mdc/.github/workflows/*.yml .github/workflows/*.yml
+
+  test:
+    name: Test mdc (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      # Dev Container CLI 0.93.0 は compose で /tmp に置いた Dockerfile を使い、bake 経由の
+      # docker compose build がその読み取りに --allow=fs.read を求めて止まる。bake を使わせない。
+      COMPOSE_BAKE: "false"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af >/dev/null
+
+      - name: Install the Dev Container CLI
+        run: npm install -g @devcontainers/cli@0.93.0
+
+      - name: Run
+        run: ./test/mdc/test.sh
