@@ -76,8 +76,9 @@ jobs:
       - name: Load the AppArmor profile (as a Linux host would)
         run: |
           set -euo pipefail
-          ls -l /sys/kernel/security/apparmor/profiles
           ./src/mdc/.devcontainer/host-scripts/load-apparmor-profile.sh
+          # placed where AppArmor reads profiles at boot
+          test -f /etc/apparmor.d/mdc-fuse
 
       - name: Run
         run: ./test/mdc/test.sh

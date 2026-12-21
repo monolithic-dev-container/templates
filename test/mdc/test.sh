@@ -142,5 +142,25 @@ else
   echo "  NOTE the kernel of this host has no autofs; the mount through autofs is not tried"
 fi
 ./bin/dc exec -T dev bash -c 'rm -rf "${HOME}/sample-app/crypt-ci"'
+
 ./bin/dc down -v
+
+# (after the container is down, so that unloading the profile touches no running container)
+# check-apparmor-profile.sh tells the causes apart, and stops on each of them
+if [[ "$(docker info --format '{{json .SecurityOptions}}')" == *apparmor* ]]; then
+  out="$(DOCKER_HOST=unix:///nonexistent.sock ./.devcontainer/host-scripts/check-apparmor-profile.sh 2>&1)" && rc=0 || rc=$?
+  { [ "${rc}" != 0 ] && grep -q 'docker info が失敗しました' <<< "${out}"; } || { echo "ERROR: the check did not stop on a Docker it cannot reach: ${out}" >&2; exit 1; }
+  cp .devcontainer/.env "${work}/env.saved"
+  sed -i 's#^MDC_IMAGE=.*#MDC_IMAGE="localhost:5000/no-such/image@sha256:0000000000000000000000000000000000000000000000000000000000000000"#' .devcontainer/.env
+  out="$(./.devcontainer/host-scripts/check-apparmor-profile.sh 2>&1)" && rc=0 || rc=$?
+  cp "${work}/env.saved" .devcontainer/.env
+  { [ "${rc}" != 0 ] && grep -q 'がこのマシンの Docker にありません' <<< "${out}"; } || { echo "ERROR: the check did not name a missing image: ${out}" >&2; exit 1; }
+  if sudo -n true 2>/dev/null; then
+    sudo apparmor_parser -R /etc/apparmor.d/mdc-fuse
+    out="$(./.devcontainer/host-scripts/check-apparmor-profile.sh 2>&1)" && rc=0 || rc=$?
+    sudo apparmor_parser -r -W /etc/apparmor.d/mdc-fuse
+    { [ "${rc}" != 0 ] && grep -q 'このホストに読み込まれていません' <<< "${out}"; } || { echo "ERROR: the check did not say the profile is not loaded: ${out}" >&2; exit 1; }
+  fi
+  echo "  OK check-apparmor-profile.sh stops and names the cause: no Docker, no image, profile not loaded"
+fi
 echo "== 合格"
