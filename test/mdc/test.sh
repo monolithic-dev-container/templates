@@ -76,6 +76,7 @@ echo "  OK code-server が RUNNING、/healthz が返り、コンテナのユー�
 
 # encrypted-dirs Feature: compose が渡す /dev/fuse と SYS_ADMIN で、利用者が暗号化ディレクトリを
 # 実際にマウントして読み書きでき、外すと平文が残らない（鍵はこの試験だけの SSH 鍵）
+# shellcheck disable=SC2016  # the script runs in the container, where its variables expand
 ./bin/dc exec -T dev bash -c '
   set -euo pipefail
   dir="${HOME}/sample-app/crypt-ci"
