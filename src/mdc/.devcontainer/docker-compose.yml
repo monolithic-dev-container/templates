@@ -51,7 +51,7 @@ services:
         protocol: tcp
         mode: host
 
-    # ベースの暗号化ディレクトリの道具（gocryptfs）が FUSE を使う
+    # encrypted-dirs Feature の暗号化ディレクトリ（gocryptfs）が FUSE を使う
     pids_limit: 4096
     devices:
       - /dev/fuse:/dev/fuse

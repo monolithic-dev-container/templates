@@ -3,6 +3,7 @@
 #   1. 事前ビルドの代わりに、完成品を作ってこのマシンのレジストリ（localhost:5000）に置く
 #   2. 展開先の verify-mdc-image-choice.sh で、手元ビルドと事前ビルド（1 の digest）を確かめる
 #   3. Linux VM の並び（pre-build.sh → ./bin/dc build → up）で起動し、code-server が動き、
+#      Docker の中継と暗号化ディレクトリのマウントが使え、
 #      コンテナのユーザーがホストのユーザーになっていることを確かめる
 # 要るもの: docker、git、curl、Dev Container CLI（devcontainer）
 set -euo pipefail
@@ -68,5 +69,34 @@ inside_uid="$(./bin/dc exec -T dev id -u | tr -d '\r')"
 owner="$(./bin/dc exec -T dev stat -c '%u' "/home/$(whoami)/sample-app/.devcontainer/README.md" | tr -d '\r')"
 [ "${owner}" = "$(id -u)" ] || { echo "ERROR: the workspace files are owned by UID ${owner} in the container" >&2; exit 1; }
 echo "  OK code-server が RUNNING、/healthz が返り、コンテナのユーザーが $(whoami)（UID $(id -u)）"
+
+# docker-socket Feature: ホストの Docker に、コンテナのユーザーが中継経由で届く
+./bin/dc exec -T dev docker version --format '  OK docker server {{.Server.Version}} through the relay' \
+  || { echo "ERROR: the user in the container cannot use the host's Docker (docker-socket Feature)" >&2; exit 1; }
+
+# encrypted-dirs Feature: compose が渡す /dev/fuse と SYS_ADMIN で、利用者が暗号化ディレクトリを
+# 実際にマウントして読み書きでき、外すと平文が残らない（鍵はこの試験だけの SSH 鍵）
+./bin/dc exec -T dev bash -c '
+  set -euo pipefail
+  dir="${HOME}/sample-app/crypt-ci"
+  rm -rf "${dir}" && mkdir -p "${dir}" ~/.ssh
+  key="${HOME}/.ssh/id_ed25519"
+  [ -f "${key}" ] || ssh-keygen -q -t ed25519 -N "" -f "${key}"
+  cd "${dir}"
+  masterkey="$(openssl rand -hex 32 | sed "s/\(..\)/\1-/g; s/-\$//")"
+  mkdir notes.encrypted notes.plain
+  openssl rand -hex 32 | gocryptfs -init -q -nosyslog -masterkey "${masterkey}" notes.encrypted
+  echo "${masterkey}" | age -R "${key}.pub" -o notes.masterkey.age
+  crypt-mount notes
+  echo secret-text > notes.plain/a.txt
+  crypt-umount notes
+  ! grep -rq secret-text notes.encrypted
+  [ -z "$(ls -A notes.plain)" ]
+  crypt-mount notes >/dev/null
+  [ "$(cat notes.plain/a.txt)" = secret-text ]
+  crypt-umount notes >/dev/null
+  cd .. && rm -rf "${dir}"
+  echo "  OK crypt-mount and crypt-umount work, and nothing plain is left on disk"
+' || { echo "ERROR: the encrypted directory could not be mounted (encrypted-dirs Feature)" >&2; exit 1; }
 ./bin/dc down -v
 echo "== 合格"
