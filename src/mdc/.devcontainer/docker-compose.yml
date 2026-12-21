@@ -51,12 +51,17 @@ services:
         protocol: tcp
         mode: host
 
-    # ベースの暗号化ディレクトリの道具（gocryptfs）が FUSE を使う
+    # encrypted-dirs Feature の暗号化ディレクトリ（gocryptfs）が FUSE を使う
     pids_limit: 4096
     devices:
       - /dev/fuse:/dev/fuse
     cap_add:
       - SYS_ADMIN
+    # Docker の既定の AppArmor プロファイルはマウントを全部拒むので、FUSE のマウントだけを足した
+    # mdc-fuse を使う（host-scripts/apparmor/mdc-fuse。AppArmor が有効なホストでは
+    # host-scripts/load-apparmor-profile.sh で1回読み込む。AppArmor が無いホストでは Docker が使わない）
+    security_opt:
+      - apparmor=mdc-fuse
 
     tmpfs:
       - /run:exec

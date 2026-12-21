@@ -11,3 +11,4 @@ cd "${REPOSITORY_ROOT}"
 ./.devcontainer/host-scripts/generate-env.sh
 ./.devcontainer/host-scripts/prepare-mounts.sh
 ./.devcontainer/host-scripts/prepare-mdc-image.sh
+./.devcontainer/host-scripts/check-apparmor-profile.sh

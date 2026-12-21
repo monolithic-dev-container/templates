@@ -13,6 +13,31 @@ Dev Containers 拡張で「Reopen in Container」を選びます。`initializeCo
 
 要るもの：Docker（Docker Desktop など）、手元ビルドでは Dev Container CLI（`devcontainer`）か `npx`。
 
+### Docker が AppArmor を使うホスト（初めに1回）
+
+Ubuntu など、Docker が AppArmor を使うホストでは、初めに1回プロファイル `mdc-fuse` を読み込みます（sudo を使います）。`/etc/apparmor.d/mdc-fuse` に置いてから読み込むので、再起動の後も読み込まれます。プロファイルのファイルが変わったときも流し直します。
+
+```bash
+./.devcontainer/host-scripts/load-apparmor-profile.sh
+```
+
+`pre-build.sh` は、このプロファイルでコンテナを起動できなければ、理由とこのコマンドを出して止まります。Docker が AppArmor を使わないホスト（macOS の Docker Desktop など）では Docker がこの指定を使わないので、何もしなくて構いません。Docker が Lima・Colima の VM の中で動き、その VM で AppArmor が有効なときは、スクリプトが VM の中で読み込む手順を出します。
+
+#### なぜ既定のプロファイルを使わないか
+
+暗号化ディレクトリ（encrypted-dirs Feature）は、`.plain` を開くと automount が autofs の入口をマウントし、そこに gocryptfs が FUSE でマウントします。Docker の既定のプロファイル `docker-default` はマウントを全部拒むので、`/dev/fuse` と `SYS_ADMIN` があっても、どちらのマウントも通りません。
+
+| 選び方 | マウント | ほかの制限 |
+| --- | --- | --- |
+| `docker-default`（Docker の既定） | 全部拒む（暗号化ディレクトリが使えない） | Docker の既定のまま |
+| `apparmor=unconfined` | 全部通る | AppArmor の制限が全部外れる |
+| `mdc-fuse`（このリポジトリ） | `/home` の下への `fuse`・`fuse.*`・`autofs` と、automount が起動のときに試す `/tmp/auto*` への `autofs` だけ通る | `docker-default` と同じ |
+
+`mdc-fuse` は `docker-default`（moby の `profiles/apparmor/template.go`）の写しで、`deny mount` を上のマウントの許可に替えただけです。残る境界は次のとおりです。
+
+- コンテナの中の root は、`/home` の下の任意のパスに FUSE か autofs をマウントできます（`SYS_ADMIN` を持つため）。
+- 写しなので、Docker が `docker-default` を変えても、こちらは自動では追いつきません。
+
 ### Linux VM（VS Code を使わない）
 
 リポジトリのルートで流します。`bin/dc` は `docker compose` のラッパーで、`devcontainer.json` と同じ2つの compose ファイルを使います。
@@ -26,7 +51,7 @@ Dev Containers 拡張で「Reopen in Container」を選びます。`initializeCo
 
 ### k8s の Pod
 
-事前ビルドの完成品をそのまま使います（Pod は手元ビルドしません）。合わせるホストのユーザーも bind mount も無いので、2層目の付け替えは使わず、ベースの固定ユーザー mdc のまま `runAsUser` で動かし、PVC の持ち主は `fsGroup` で合わせます。マウントとポートは Pod のマニフェストに書きます。
+事前ビルドの完成品をそのまま使います（Pod は手元ビルドしません）。合わせるホストのユーザーも bind mount も無いので、2層目の付け替えは使わず、コンテナは root で起動し（s6-overlay と sshd が root を要る）、作業はベースの固定ユーザー mdc（UID・GID 10000）が行います。PVC の持ち主は `fsGroup` で合わせます。マウントとポートは Pod のマニフェストに書きます。
 
 ## 各自が変える値
 
