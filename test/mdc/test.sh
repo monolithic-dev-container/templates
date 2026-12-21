@@ -141,6 +141,15 @@ if ./bin/dc exec -T dev grep -q autofs /proc/filesystems; then
 else
   echo "  NOTE the kernel of this host has no autofs; the mount through autofs is not tried"
 fi
+# Clean up. While the map lists notes.plain, automount keeps its trigger mounted there, and
+# rm -rf stops at it ("Device or resource busy"). Unmount, remove the encrypted directory,
+# make the map again and tell automount, which then removes the trigger.
+# shellcheck disable=SC2016  # the scripts run in the container, where their variables expand
+./bin/dc exec -T dev bash -c 'cd "${HOME}/sample-app/crypt-ci" && { crypt-umount notes >/dev/null 2>&1 || true; } && rm -rf notes.encrypted notes.masterkey.age'
+if ./bin/dc exec -T dev grep -q autofs /proc/filesystems; then
+  ./bin/dc exec -T -u root dev bash -c 'bash /etc/s6-overlay/scripts/autofs-setup.sh >/dev/null && { pkill -HUP -x automount || true; } && sleep 2'
+fi
+# shellcheck disable=SC2016  # the script runs in the container, where its variables expand
 ./bin/dc exec -T dev bash -c 'rm -rf "${HOME}/sample-app/crypt-ci"'
 
 ./bin/dc down -v
