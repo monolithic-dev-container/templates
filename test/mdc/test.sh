@@ -98,13 +98,45 @@ fi
   crypt-mount notes
   echo secret-text > notes.plain/a.txt
   crypt-umount notes
-  ! grep -rq secret-text notes.encrypted
+  # "! grep" would not stop the script under set -e (bash leaves a command that starts with
+  # ! out of errexit), so a plain text left on the encrypted side would pass. Test it with if.
+  if grep -rq secret-text notes.encrypted; then
+    echo "ERROR: the plain text is on the encrypted side" >&2
+    exit 1
+  fi
   [ -z "$(ls -A notes.plain)" ]
   crypt-mount notes >/dev/null
   [ "$(cat notes.plain/a.txt)" = secret-text ]
   crypt-umount notes >/dev/null
-  cd .. && rm -rf "${dir}"
   echo "  OK crypt-mount and crypt-umount work, and nothing plain is left on disk"
 ' || { echo "ERROR: the encrypted directory could not be mounted (encrypted-dirs Feature)" >&2; exit 1; }
+
+# encrypted-dirs Feature, through autofs: the map lists every <name>.encrypted of the
+# repository, and opening <name>.plain mounts it. automount mounts an autofs trigger at each
+# .plain, and the helper mounts gocryptfs on it, so both mounts have to pass AppArmor.
+# The map is made again here (as root, the way the container's start makes it), and
+# automount is told to read it.
+if ./bin/dc exec -T dev grep -q autofs /proc/filesystems; then
+  ./bin/dc exec -T -u root dev bash -c '/etc/s6-overlay/scripts/autofs-setup.sh && { pkill -HUP -x automount || true; } && sleep 2'
+  # shellcheck disable=SC2016  # the script runs in the container, where its variables expand
+  if ./bin/dc exec -T dev bash -c '
+    set -euo pipefail
+    plain="${HOME}/sample-app/crypt-ci/notes.plain"
+    [ "$(cat "${plain}/a.txt")" = secret-text ]
+    grep -q " ${plain} .* - fuse\.gocryptfs " /proc/self/mountinfo
+  '; then
+    echo "  OK opening a .plain mounts it through autofs"
+  else
+    echo "ERROR: opening the .plain did not mount it through autofs" >&2
+    ./bin/dc exec -T -u root dev sh -c 'pgrep -a automount; grep -e autofs -e gocryptfs /proc/self/mountinfo; tail -n 20 /etc/auto.crypt-direct' >&2 || true
+    if sudo -n true 2>/dev/null; then
+      sudo dmesg | grep 'apparmor="DENIED"' | tail -n 5 >&2 || true
+    fi
+    exit 1
+  fi
+else
+  echo "  NOTE the kernel of this host has no autofs; the mount through autofs is not tried"
+fi
+./bin/dc exec -T dev bash -c 'rm -rf "${HOME}/sample-app/crypt-ci"'
 ./bin/dc down -v
 echo "== 合格"
