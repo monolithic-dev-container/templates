@@ -13,11 +13,15 @@ REPOSITORY_ROOT=$(cd "${SCRIPT_DIR}/../.." &>/dev/null && pwd)
 ENV_FILE="${REPOSITORY_ROOT}/.devcontainer/.env"
 PROFILE_NAME="mdc-fuse"
 
-if ! security="$(docker info --format '{{json .SecurityOptions}}' 2>&1)"; then
-  echo "ERROR: docker info が失敗しました。Docker が動いているかを確かめてください:" >&2
-  echo "${security}" >&2
+# docker info --format は、デーモンに届かなくても 0 で終わり、空を出すことがある（その空を
+# 「AppArmor を使っていない」と読むと、何も言わずに通ってしまう）。先にデーモンに届くかを
+# docker version で確かめる。こちらはサーバーに届かなければ 0 以外で終わる。
+if ! server="$(docker version --format '{{.Server.Version}}' 2>&1)" || [ -z "${server}" ]; then
+  echo "ERROR: docker info が失敗しました。Docker のデーモンに届きません。Docker が動いているかを確かめてください:" >&2
+  echo "${server}" >&2
   exit 1
 fi
+security="$(docker info --format '{{json .SecurityOptions}}')"
 case "${security}" in
   *apparmor*) ;;
   *) exit 0 ;;
