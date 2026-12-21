@@ -13,6 +13,16 @@ Dev Containers 拡張で「Reopen in Container」を選びます。`initializeCo
 
 要るもの：Docker（Docker Desktop など）、手元ビルドでは Dev Container CLI（`devcontainer`）か `npx`。
 
+### AppArmor が有効な Linux のホスト（初めに1回）
+
+暗号化ディレクトリ（encrypted-dirs Feature の gocryptfs）は FUSE でマウントします。Docker の既定の AppArmor プロファイルはマウントを全部拒むので、compose は FUSE のマウントだけを足したプロファイル `mdc-fuse`（`host-scripts/apparmor/mdc-fuse`）を使います。Ubuntu など AppArmor が有効なホストでは、初めに1回読み込みます（sudo を使います）。プロファイルのファイルが変わったときも流し直します。
+
+```bash
+./.devcontainer/host-scripts/load-apparmor-profile.sh
+```
+
+`pre-build.sh` は、読み込まれていなければこのコマンドを出して止まります。AppArmor が無いホスト（macOS の Docker Desktop など）では Docker がこの指定を使わないので、何もしなくて構いません。
+
 ### Linux VM（VS Code を使わない）
 
 リポジトリのルートで流します。`bin/dc` は `docker compose` のラッパーで、`devcontainer.json` と同じ2つの compose ファイルを使います。

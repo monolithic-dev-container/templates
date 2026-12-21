@@ -74,7 +74,14 @@ echo "  OK code-server が RUNNING、/healthz が返り、コンテナのユー�
 ./bin/dc exec -T dev docker version --format '  OK docker server {{.Server.Version}} through the relay' \
   || { echo "ERROR: the user in the container cannot use the host's Docker (docker-socket Feature)" >&2; exit 1; }
 
-# encrypted-dirs Feature: compose が渡す /dev/fuse と SYS_ADMIN で、利用者が暗号化ディレクトリを
+# AppArmor が有効なホストでは、コンテナが FUSE だけを足したプロファイル mdc-fuse で動いている
+if [ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null || true)" = Y ]; then
+  label="$(./bin/dc exec -T dev cat /proc/1/attr/current | tr -d '\0')"
+  [ "${label}" = "mdc-fuse (enforce)" ] || { echo "ERROR: the container runs under the AppArmor profile '${label}', not mdc-fuse" >&2; exit 1; }
+  echo "  OK the container runs under the AppArmor profile mdc-fuse"
+fi
+
+# encrypted-dirs Feature: compose が渡す /dev/fuse と SYS_ADMIN、AppArmor の mdc-fuse で、利用者が暗号化ディレクトリを
 # 実際にマウントして読み書きでき、外すと平文が残らない（鍵はこの試験だけの SSH 鍵）
 # shellcheck disable=SC2016  # the script runs in the container, where its variables expand
 ./bin/dc exec -T dev bash -c '

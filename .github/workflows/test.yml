@@ -71,5 +71,13 @@ jobs:
       - name: Install the Dev Container CLI
         run: npm install -g @devcontainers/cli@0.93.0
 
+      # GitHub のランナー（Ubuntu）は AppArmor が有効。利用者の Linux のホストと同じく、
+      # Template の手順で mdc-fuse を読み込む
+      - name: Load the AppArmor profile (as a Linux host would)
+        run: |
+          set -euo pipefail
+          ls -l /sys/kernel/security/apparmor/profiles
+          ./src/mdc/.devcontainer/host-scripts/load-apparmor-profile.sh
+
       - name: Run
         run: ./test/mdc/test.sh
