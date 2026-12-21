@@ -8,7 +8,7 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
 REPOSITORY_ROOT=$(cd "${SCRIPT_DIR}/../.." &>/dev/null && pwd)
 cd "${REPOSITORY_ROOT}"
 
-./.devcontainer/host-scripts/check-apparmor-profile.sh
 ./.devcontainer/host-scripts/generate-env.sh
 ./.devcontainer/host-scripts/prepare-mounts.sh
 ./.devcontainer/host-scripts/prepare-mdc-image.sh
+./.devcontainer/host-scripts/check-apparmor-profile.sh

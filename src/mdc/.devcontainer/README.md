@@ -21,7 +21,7 @@ Dev Containers 拡張で「Reopen in Container」を選びます。`initializeCo
 ./.devcontainer/host-scripts/load-apparmor-profile.sh
 ```
 
-`pre-build.sh` は、読み込まれていなければこのコマンドを出して止まります。AppArmor が無いホスト（macOS の Docker Desktop など）では Docker がこの指定を使わないので、何もしなくて構いません。
+`pre-build.sh` は、このプロファイルでコンテナを起動できなければ（読み込まれていなければ）、このコマンドを出して止まります。AppArmor が無いホスト（macOS の Docker Desktop など）では Docker がこの指定を使わないので、何もしなくて構いません。
 
 ### Linux VM（VS Code を使わない）
 
