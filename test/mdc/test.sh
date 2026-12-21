@@ -19,6 +19,7 @@ cleanup() {
     (cd "${app}" && ./bin/dc down -v >/dev/null 2>&1) || true
   fi
   docker rm -f mdc-template-registry >/dev/null 2>&1 || true
+  rm -rf "${work}" 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -74,8 +75,9 @@ echo "  OK code-server が RUNNING、/healthz が返り、コンテナのユー�
 ./bin/dc exec -T dev docker version --format '  OK docker server {{.Server.Version}} through the relay' \
   || { echo "ERROR: the user in the container cannot use the host's Docker (docker-socket Feature)" >&2; exit 1; }
 
-# AppArmor が有効なホストでは、コンテナが FUSE だけを足したプロファイル mdc-fuse で動いている
-if [ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null || true)" = Y ]; then
+# Docker が AppArmor を使うホストでは、コンテナが FUSE と autofs だけを足したプロファイル mdc-fuse で動いている
+# （このマシンの /sys ではなく Docker に聞く。Docker が VM の中で動く Lima・Colima でも同じに判定するため）
+if [[ "$(docker info --format '{{json .SecurityOptions}}')" == *apparmor* ]]; then
   label="$(./bin/dc exec -T dev cat /proc/1/attr/current | tr -d '\0')"
   [ "${label}" = "mdc-fuse (enforce)" ] || { echo "ERROR: the container runs under the AppArmor profile '${label}', not mdc-fuse" >&2; exit 1; }
   echo "  OK the container runs under the AppArmor profile mdc-fuse"
@@ -117,7 +119,9 @@ fi
 # The map is made again here (as root, the way the container's start makes it), and
 # automount is told to read it.
 if ./bin/dc exec -T dev grep -q autofs /proc/filesystems; then
-  ./bin/dc exec -T -u root dev bash -c '/etc/s6-overlay/scripts/autofs-setup.sh && { pkill -HUP -x automount || true; } && sleep 2'
+  # with-contenv (the script's interpreter) needs /command on PATH, which docker exec does not
+  # have; the container's environment is already there, so run the script with bash
+  ./bin/dc exec -T -u root dev bash -c 'bash /etc/s6-overlay/scripts/autofs-setup.sh && { pkill -HUP -x automount || true; } && sleep 2'
   # shellcheck disable=SC2016  # the script runs in the container, where its variables expand
   if ./bin/dc exec -T dev bash -c '
     set -euo pipefail
