@@ -21,7 +21,14 @@ Ubuntu など、Docker が AppArmor を使うホストでは、初めに1回プ�
 ./.devcontainer/host-scripts/load-apparmor-profile.sh
 ```
 
-`pre-build.sh` は、このプロファイルでコンテナを起動できなければ、理由とこのコマンドを出して止まります。Docker が AppArmor を使わないホスト（macOS の Docker Desktop など）では Docker がこの指定を使わないので、何もしなくて構いません。Docker が Lima・Colima の VM の中で動き、その VM で AppArmor が有効なときは、スクリプトが VM の中で読み込む手順を出します。
+`pre-build.sh` は、このプロファイルでコンテナを起動できなければ、理由とこのコマンドを出して止まります。Docker が AppArmor を使わないホスト（macOS の Docker Desktop など）では Docker がこの指定を使わないので、何もしなくて構いません。Docker が Lima・Colima の VM の中で動き、その VM で AppArmor が有効なときは、スクリプトが VM の中で読み込む手順を出して止まります。手順は次のとおりです（`<VM の名前>` は Lima の VM の名前で、`limactl list` で見られます。Colima では `limactl shell <VM の名前>` の代わりに `colima ssh --` を使います）。
+
+```bash
+limactl shell <VM の名前> sudo install -m 644 "$PWD/.devcontainer/host-scripts/apparmor/mdc-fuse" /etc/apparmor.d/mdc-fuse
+limactl shell <VM の名前> sudo apparmor_parser -r -W /etc/apparmor.d/mdc-fuse
+```
+
+VM からこのリポジトリのファイルが見えないとき（Lima が既定でマウントするのはホームディレクトリの下です）は、プロファイルの中身を VM の `/etc/apparmor.d/mdc-fuse` に写してから2行目を流します。
 
 #### なぜ既定のプロファイルを使わないか
 

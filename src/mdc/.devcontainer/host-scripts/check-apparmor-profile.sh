@@ -17,7 +17,7 @@ PROFILE_NAME="mdc-fuse"
 # 「AppArmor を使っていない」と読むと、何も言わずに通ってしまう）。先にデーモンに届くかを
 # docker version で確かめる。こちらはサーバーに届かなければ 0 以外で終わる。
 if ! server="$(docker version --format '{{.Server.Version}}' 2>&1)" || [ -z "${server}" ]; then
-  echo "ERROR: docker info が失敗しました。Docker のデーモンに届きません。Docker が動いているかを確かめてください:" >&2
+  echo "ERROR: docker version が失敗しました。Docker のデーモンに届きません。Docker が動いているかを確かめてください:" >&2
   echo "${server}" >&2
   exit 1
 fi

@@ -155,7 +155,7 @@ fi
 # check-apparmor-profile.sh tells the causes apart, and stops on each of them
 if [[ "$(docker info --format '{{json .SecurityOptions}}')" == *apparmor* ]]; then
   out="$(DOCKER_HOST=unix:///nonexistent.sock ./.devcontainer/host-scripts/check-apparmor-profile.sh 2>&1)" && rc=0 || rc=$?
-  { [ "${rc}" != 0 ] && grep -q 'docker info が失敗しました' <<< "${out}"; } || { echo "ERROR: the check did not stop on a Docker it cannot reach: ${out}" >&2; exit 1; }
+  { [ "${rc}" != 0 ] && grep -q 'docker version が失敗しました' <<< "${out}"; } || { echo "ERROR: the check did not stop on a Docker it cannot reach: ${out}" >&2; exit 1; }
   cp .devcontainer/.env "${work}/env.saved"
   sed -i 's#^MDC_IMAGE=.*#MDC_IMAGE="localhost:5000/no-such/image@sha256:0000000000000000000000000000000000000000000000000000000000000000"#' .devcontainer/.env
   out="$(./.devcontainer/host-scripts/check-apparmor-profile.sh 2>&1)" && rc=0 || rc=$?
